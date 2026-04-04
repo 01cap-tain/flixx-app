@@ -1,10 +1,22 @@
 const global = {
   currentPage: window.location.pathname,
+  search: {
+    type: "",
+    term: "",
+    page: 1,
+    totalPages: 1,
+    totalResults: 0,
+  },
+  api: {
+    apiKey: "f53a9ceaebd6950687ab2c612a33fe48",
+    apiUrl: "https://api.themoviedb.org/3/",
+  },
 };
 
 // display popular movies
 async function displayMovies() {
   const { results } = await fetchApi("./movie/popular");
+  console.log(results);
   results.forEach((movie) => {
     const div = document.createElement("div");
     div.classList.add("card");
@@ -62,6 +74,7 @@ async function displayShow() {
     document.querySelector("#popular-shows").appendChild(div);
   });
 }
+
 async function displayMovieDetails() {
   const movieId = window.location.search.split("=")[1];
   const movie = await fetchApi(`movie/${movieId}`);
@@ -120,7 +133,6 @@ async function displayShowDetails() {
   console.log(showId);
   const show = await fetchApi(`tv/${showId}`);
 
-  console.log(show);
   displayBackgroundImage("show", show.backdrop_path);
   const div = document.createElement("div");
   div.innerHTML = `
@@ -167,15 +179,166 @@ async function displayShowDetails() {
   `;
   document.querySelector("#show-detail").appendChild(div);
 }
+
+async function search() {
+  const queryString = window.location.search;
+  const urlParams = new URLSearchParams(queryString);
+
+  global.search.type = urlParams.get("type");
+  global.search.term = urlParams.get("search-term");
+
+  if (global.search.term !== "" && global.search.term !== null) {
+    const { results, total_pages, page, total_results } = await searchApiData();
+    global.search.page = page;
+    global.search.totalPages = total_pages;
+    global.search.totalResults = total_results;
+
+    if (results.length === 0) {
+      showAlert("Not available", "error");
+      return;
+    }
+    displaySearchResult(results);
+    document.querySelector("#search-term").value = "";
+  } else {
+    showAlert("pls enter the input", "error");
+  }
+}
+
+function displaySearchResult(results) {
+  document.querySelector("#search-results").innerHTML = "";
+  document.querySelector("#search-results-heading").innerHTML = "";
+  document.querySelector("#pagination").innerHTML = "";
+
+  results.forEach((result) => {
+    console.log(result);
+    const div = document.createElement("div");
+    div.classList.add("card");
+    div.innerHTML = `
+        <a href="${global.search.type}-details.html?id=${result.id}">
+          ${
+            result.poster_path
+              ? `<img class="card-img-top"
+              alt="${global.search.type === "movie" ? result.title : result.name}" src="https://image.tmdb.org/t/p/w500/${result.poster_path}">`
+              : `<img
+              src="images/no-image.jpg"
+              class="card-img-top"
+              alt="Show Title"
+            />`
+          }
+        </a>
+        <div class="card-body">
+          <h5 class="card-title">${global.search.type === "movie" ? result.title : result.name}</h5>
+          <p class="card-text">
+            <small class="text-muted">Release: ${global.search.type === "tv" ? result.first_air_date : result.release_date}</small>
+          </p>
+        </div>
+    `;
+    document.querySelector("#search-results-heading").innerHTML = `
+    <h2> ${results.length} of ${global.search.totalResults} for ${global.search.term}</h2>
+    `;
+    document.querySelector("#search-results").appendChild(div);
+  });
+  displayPagination();
+}
+// create pagination
+function displayPagination() {
+  const div = document.createElement("div");
+  div.classList.add("pagination");
+  div.innerHTML = `
+   <button class="btn btn-primary" id="prev">Prev</button>
+        <button class="btn btn-primary" id="next">Next</button>
+        <div class="page-counter">Page ${global.search.page} of ${global.search.totalPages}</div>
+      </div>
+  `;
+
+  // disable prev
+  document.querySelector("#pagination").appendChild(div);
+  if (global.search.page === 1) {
+    document.querySelector("#prev").disabled = true;
+  }
+  // disable next
+  // document.querySelector("#pagination").appendChild(div);
+  if (global.search.page === global.search.totalPages) {
+    document.querySelector("#next").disabled = true;
+  }
+
+  document.querySelector("#next").addEventListener("click", async () => {
+    global.search.page++;
+    const { results } = await searchApiData();
+    displaySearchResult(results);
+  });
+
+  document.querySelector("#prev").addEventListener("click", async () => {
+    global.search.page--;
+    const { results } = await searchApiData();
+    displaySearchResult(results);
+  });
+}
+async function displaySlider() {
+  const { results } = await fetchApi("movie/now_playing");
+  results.forEach((result) => {
+    const div = document.createElement("div");
+    div.classList.add("swiper-slide");
+    div.innerHTML = `
+            <a href="movie-details.html?id=${result.id}">
+              <img src="https://image.tmdb.org/t/p/w500${result.poster_path}" alt="Movie Title" />
+            </a>
+            <h4 class="swiper-rating">
+              <i class="fas fa-star text-secondary"></i> ${result.vote_average} / 10
+            </h4>
+    `;
+    document.querySelector(".swiper-wrapper").appendChild(div);
+  });
+
+  initSwiper();
+}
+
+function initSwiper() {
+  const swiper = new Swiper(".swiper", {
+    slidesPerView: 1,
+    spaceBetween: 30,
+    freeMode: true,
+    loop: true,
+    autoplay: {
+      delay: 4000,
+      disableOnInteraction: false,
+    },
+    breakpoints: {
+      500: {
+        slidesPerView: 2,
+      },
+      700: {
+        slidesPerView: 3,
+      },
+      1200: {
+        slidesPerView: 4,
+      },
+    },
+  });
+}
 async function fetchApi(endpoint) {
-  const api_key = "f53a9ceaebd6950687ab2c612a33fe48";
-  const url = "https://api.themoviedb.org/3/";
+  const api_key = global.api.apiKey;
+  const url = global.api.apiUrl;
   showSpinner();
   const res = await fetch(`${url}${endpoint}?api_key=${api_key}`);
   const data = await res.json();
+  console.log(data);
   hideSpinner();
   return data;
 }
+async function searchApiData() {
+  const api_key = global.api.apiKey;
+  const url = global.api.apiUrl;
+  showSpinner();
+  const res = await fetch(
+    `${url}search/${global.search.type}?api_key=${api_key}&language=en-US&query=${global.search.term}&page=${global.search.page}`,
+  );
+  const data = await res.json();
+
+  hideSpinner();
+  return data;
+}
+
 function addColor() {
   const links = document.querySelectorAll(".nav-link");
   links.forEach((link) => {
@@ -187,12 +350,22 @@ function addColor() {
 
 // spinner
 function showSpinner() {
-  document.querySelector(".spinner").classList.add("spiner");
+  document.querySelector(".spinner").classList.add("show");
 }
 function hideSpinner() {
-  document.querySelector(".spinner").classList.remove("spinner");
+  document.querySelector(".spinner").classList.remove("show");
 }
 
+function showAlert(msg, classe) {
+  const div = document.createElement("div");
+  div.classList.add("alert", classe);
+  div.appendChild(document.createTextNode(msg));
+  document.querySelector("#alert").appendChild(div);
+
+  setTimeout(() => {
+    div.remove();
+  }, 3000);
+}
 function displayBackgroundImage(type, backgroundPath) {
   const overlay = document.createElement("div");
   overlay.style.backgroundImage = `url(https://image.tmdb.org/t/p/original/${backgroundPath})`;
@@ -218,6 +391,7 @@ function init() {
   switch (global.currentPage) {
     case "/":
     case "/index.html":
+      displaySlider();
       displayMovies();
       break;
     case "/shows.html":
@@ -230,7 +404,7 @@ function init() {
       displayShowDetails();
       break;
     case "/search.html":
-      console.log("search");
+      search();
       break;
   }
   addColor();
